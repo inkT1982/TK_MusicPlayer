@@ -40,7 +40,8 @@
 
   body {
     margin: 0;
-    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
     background: radial-gradient(circle at 50% 0%, #242429 0%, #0d0d0f 75%);
     color: var(--text-main);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
@@ -58,6 +59,7 @@
     position: relative;
     width: 100%;
     max-width: 440px;
+    margin: auto;
     border-radius: var(--radius-deck);
     padding: var(--space);
     background: linear-gradient(175deg, var(--chassis-top) 0%, var(--chassis-bg) 45%, #121214 100%);
@@ -733,15 +735,17 @@
       flex-direction: row;
       justify-content: center;
       align-items: center;
-      min-height: 100vh;
+      min-height: 100dvh;
+      width: 100%;
       overflow-y: auto;
       padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     }
     .deck {
-      max-width: min(920px, calc(100vw - 16px));
+      max-width: min(920px, calc(100% - 16px));
       width: 100%;
       height: auto;
-      max-height: calc(100vh - 16px);
+      max-height: calc(100dvh - 16px);
+      margin: auto;
       display: grid;
       grid-template-columns: 1.28fr 1fr;
       gap: 8px clamp(16px, 3vw, 26px);
@@ -1318,6 +1322,9 @@ function showLogin(note) {
   const lib = $('#lib');
   lib.classList.add('open');
   $('#lib-toggle').setAttribute('aria-expanded', 'true');
+  if (!note) {
+    say('Connect Dropbox to read your library');
+  }
   lib.innerHTML = `<h2>Connect to Dropbox</h2>
   <button class="go" id="login-btn">Sign in with Dropbox</button>
   <p class="note">${note || 'Sign in securely through Dropbox. This establishes a permanent connection with automatic token refreshing.'}</p>`;
@@ -1482,6 +1489,10 @@ async function loadAlbumIntoTray(audioFiles, albumName, albumPath, folderView, s
 }
 
 function drawLib() {
+  if (!S || !S.token) {
+    showLogin();
+    return;
+  }
   const lib = $('#lib');
   const currentFolder = stack[stack.length - 1];
   lib.innerHTML = `<h2>${stack.length === 1 && !tracks.length ? 'Choose a CD' : stack.map(s => s.name).join(' / ')}</h2>`;
@@ -1840,7 +1851,13 @@ $('#rep').onclick = e => {
 $('#lib-toggle').onclick = () => {
   const isOpen = $('#lib').classList.toggle('open');
   $('#lib-toggle').setAttribute('aria-expanded', isOpen);
-  if (isOpen) drawLib();
+  if (isOpen) {
+    if (!S || !S.token) {
+      showLogin();
+    } else {
+      drawLib();
+    }
+  }
 };
 
 $('#tv-mode').onclick = () => {
