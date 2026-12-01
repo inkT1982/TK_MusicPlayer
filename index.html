@@ -986,15 +986,21 @@ async function getLink(path, forceRefresh = false) {
   return j.link;
 }
 
-function schedulePrefetchNextTrack(nextPath, sessionId) {
+function getUpcomingTrackPath() {
+  if (!tracks.length) return '';
+  if (repeatMode === 'one') return tracks[idx] ? tracks[idx].path_lower : '';
+  if (!shuffle && idx + 1 < tracks.length) return tracks[idx + 1].path_lower;
+  if (!shuffle && repeatMode === 'all' && tracks.length > 0) return tracks[0].path_lower;
+  return '';
+}
+
+function prefetchNextTrack(sessionId) {
   clearPrefetchTimer();
+  const nextPath = getUpcomingTrackPath();
   if (!nextPath || linkCache[nextPath]) return;
-  prefetchTimer = setTimeout(() => {
-    if (sessionId !== playSessionId || isAnimating || A.paused || A.ended) return;
-    api('files/get_temporary_link', { path: nextPath }).then(j => {
-      if (sessionId === playSessionId) linkCache[nextPath] = j.link;
-    }).catch(() => {});
-  }, 4500);
+  api('files/get_temporary_link', { path: nextPath }).then(j => {
+    if (sessionId === playSessionId && j && j.link) linkCache[nextPath] = j.link;
+  }).catch(() => {});
 }
 
 async function extractEmbeddedArt(audioUrl) {
@@ -1687,12 +1693,14 @@ async function playIdx(i) {
   say(`Reading disc…${badge}`);
 
   try {
-    const link = await getLink(trackToPlay.path_lower);
+    const cached = linkCache[trackToPlay.path_lower];
+    const link = cached || await getLink(trackToPlay.path_lower);
     if (sessionId !== playSessionId || currentAlbumPath !== albumAtStart) return;
 
-    updateMediaSession(clean(trackToPlay.name), disc, coverUrl);
     A.src = link;
-    await A.play();
+    const playPromise = A.play();
+    updateMediaSession(clean(trackToPlay.name), disc, coverUrl);
+    await playPromise;
     if (sessionId !== playSessionId || currentAlbumPath !== albumAtStart) return;
 
     startSpin();
@@ -1701,9 +1709,7 @@ async function playIdx(i) {
     bindMediaSessionHandlers();
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
 
-    if (idx + 1 < tracks.length) {
-      schedulePrefetchNextTrack(tracks[idx + 1].path_lower, sessionId);
-    }
+    prefetchNextTrack(sessionId);
   } catch (e) {
     if (sessionId === playSessionId) {
       if (e && e.name === 'NotAllowedError' && !unlocked) {
@@ -1947,8 +1953,55 @@ A.ontimeupdate = () => {
 
 A.onended = () => {
   clearPrefetchTimer();
-  if (repeatMode === 'one') playIdx(idx);
-  else step(1);
+  if (repeatMode === 'one' && tracks[idx]) {
+    const sameTrack = tracks[idx];
+    const cachedLink = linkCache[sameTrack.path_lower];
+    if (cachedLink) {
+      const sessionId = ++playSessionId;
+      activeTrackPath = sameTrack.path_lower;
+      retriedCurrentSrc = false;
+      A.src = cachedLink;
+      A.play().then(() => {
+        if (sessionId !== playSessionId) return;
+        startSpin();
+        const badge = isMiniSingle(tracks) ? ' [8cm Single]' : '';
+        say(`${clean(sameTrack.name)}${badge}`);
+        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+        prefetchNextTrack(sessionId);
+      }).catch(() => playIdx(idx));
+      return;
+    }
+    playIdx(idx);
+    return;
+  }
+
+  if (!shuffle && tracks.length) {
+    const nextI = idx + 1 < tracks.length ? idx + 1 : (repeatMode === 'all' ? 0 : -1);
+    if (nextI >= 0) {
+      const nextTrack = tracks[nextI];
+      const cachedNext = linkCache[nextTrack.path_lower];
+      if (cachedNext) {
+        const sessionId = ++playSessionId;
+        idx = nextI;
+        activeTrackPath = nextTrack.path_lower;
+        retriedCurrentSrc = false;
+        A.src = cachedNext;
+        A.play().then(() => {
+          if (sessionId !== playSessionId) return;
+          draw();
+          startSpin();
+          const badge = isMiniSingle(tracks) ? ' [8cm Single]' : '';
+          say(`${clean(nextTrack.name)}${badge}`);
+          updateMediaSession(clean(nextTrack.name), disc, coverUrl);
+          if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+          prefetchNextTrack(sessionId);
+        }).catch(() => playIdx(nextI));
+        return;
+      }
+    }
+  }
+
+  step(1);
 };
 
 A.addEventListener('waiting', () => {
