@@ -202,6 +202,12 @@ const clean = n => n.replace(/\.[^.]+$/, '');
 const isMini = l => l.length > 0 && l.length <= 4;
 const badge = () => isMini(tracks) ? ' [8cm Single]' : '';
 const prov = () => P[PID];
+// pCloud rejects file links when the request carries this page's Referer, so send none while it is the active provider
+const setReferrer = () => {
+  let m = $('meta[name=referrer]');
+  if (!m) { m = document.createElement('meta'); m.name = 'referrer'; document.head.append(m); }
+  m.content = PID === 'pcloud' ? 'no-referrer' : 'strict-origin-when-cross-origin';
+};
 const ROOT = () => [{ id: prov().root, name: prov().name }];
 const folder = () => stack[stack.length - 1];
 const cur = () => tracks[idx] || { name: '' };
@@ -333,10 +339,11 @@ const P = {
     },
     refresh: async () => false, // pCloud tokens do not expire
     async req(method, q) {
-      const r = await fetch(`https://${S.host}/${method}?` + new URLSearchParams({ ...q, access_token: S.token }));
+      const r = await fetch(`https://${S.host}/${method}?` + new URLSearchParams({ ...q, access_token: S.token }), { referrerPolicy: 'no-referrer' });
       const j = await r.json();
       if (j.result === 0) return j;
-      throw fail([1000, 2000, 2094].includes(j.result) ? 401 : r.status, j.error || `pCloud error ${j.result}`);
+      throw fail([1000, 2000, 2094].includes(j.result) ? 401 : r.status,
+        j.result === 7010 ? 'pCloud blocks file links requested from web pages (error 7010)' : j.error || `pCloud error ${j.result}`);
     },
     async list(id) {
       const j = await this.req('listfolder', { folderid: id });
@@ -512,6 +519,7 @@ function pick(id) {
   linkCache = {}; artCache = {};
   PID = id;
   localStorage.setItem('tk_provider', id);
+  setReferrer();
   S = load(id);
   stack = ROOT();
   if (S && S.token) openFolder(prov().root); else login();
@@ -813,6 +821,7 @@ A.onerror = async () => {
   const saved = localStorage.getItem('tk_provider');
   if (P[saved]) PID = saved;
   stack = ROOT();
+  setReferrer();
   let a;
   try { a = prov().finish ? await prov().finish() : undefined; }
   catch { return showPicker('Authentication network error.'); }
