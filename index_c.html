@@ -161,7 +161,7 @@ body.tv-mode .well{margin-bottom:0!important}
   <section class="lib" id="lib"></section>
   <div class="copyright-footer">&copy; TK-100 Digital Audio. All rights reserved.</div>
 </main>
-<audio id="a" preload="metadata" playsinline x-webkit-airplay="allow"></audio>
+<audio id="a" preload="auto" playsinline x-webkit-airplay="deny" disableremoteplayback></audio>
 
 <script>
 const CLIENT_ID = 'dtcnff0rr7py9qc', REDIRECT = location.origin + location.pathname;
@@ -269,10 +269,35 @@ async function getLink(p, force) {
   return linkCache[p] = await fetchLink(p);
 }
 
-function prefetch(s) {
-  const n = tracks.length && (repeat === 'one' ? tracks[idx] : !shuffle && (tracks[idx + 1] || repeat === 'all' && tracks[0]));
+// Whole tracks are held in memory, so playback never depends on the network or a remote URL
+const MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg' };
+const blobs = {}, jobs = {};
+let nextShuffle = -1;
+
+function getBlob(p) {
+  if (blobs[p]) return Promise.resolve(blobs[p]);
+  return jobs[p] || (jobs[p] = (async () => {
+    let res = await fetch(await getLink(p));
+    if (!res.ok) res = await fetch(await getLink(p, true));
+    if (!res.ok) throw new Error('Download failed (' + res.status + ')');
+    const type = MIME[p.split('.').pop().toLowerCase()] || 'audio/mpeg';
+    return blobs[p] = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type }));
+  })().finally(() => delete jobs[p]));
+}
+
+function trimBlobs(keep) {
+  for (const p in blobs) if (!keep.includes(p) && A.getAttribute('src') !== blobs[p]) { URL.revokeObjectURL(blobs[p]); delete blobs[p]; }
+}
+
+function prefetch() {
+  nextShuffle = -1;
+  if (shuffle && repeat !== 'one' && tracks.length > 1) {
+    do nextShuffle = Math.floor(Math.random() * tracks.length); while (nextShuffle === idx);
+  }
+  const n = repeat === 'one' ? tracks[idx] : nextShuffle >= 0 ? tracks[nextShuffle] : tracks[idx + 1] || (repeat === 'all' && tracks[0]);
   const p = n && n.path_lower;
-  if (p && !linkCache[p]) fetchLink(p).then(l => { if (s === playSession && l) linkCache[p] = l; }).catch(() => {});
+  trimBlobs([cur().path_lower, p]);
+  if (p) getBlob(p).catch(() => {});
 }
 
 // ---------- cover art ----------
@@ -536,14 +561,19 @@ async function playIdx(i) {
   activeTrack = t.path_lower; retried = false;
   draw(); say(`Reading disc…${badge()}`);
   try {
-    const link = linkCache[t.path_lower] || await getLink(t.path_lower);
+    let link = blobs[t.path_lower]; // ready: stays synchronous, so auto-advance works when locked
+    if (!link) {
+      A.pause(); A.removeAttribute('src'); setTime('--:--'); resetSeek();
+      say('Loading track…');
+      link = await getBlob(t.path_lower);
+    }
     if (s !== playSession || albumPath !== al) return;
     A.src = link;
     const p = A.play();
     updateMS(clean(t.name), disc, coverUrl);
     await p;
     if (s !== playSession || albumPath !== al) return;
-    startSpin(); say(clean(t.name) + badge()); bindMedia(); setMS('playbackState', 'playing'); prefetch(s);
+    startSpin(); say(clean(t.name) + badge()); bindMedia(); setMS('playbackState', 'playing'); prefetch();
   } catch (e) {
     if (s !== playSession) return;
     if (e && e.name === 'NotAllowedError' && !unlocked) {
@@ -570,8 +600,9 @@ function stopPlayback() {
 function step(d) {
   if (!tracks.length) return;
   if (shuffle && tracks.length > 1) {
-    let n;
-    do n = Math.floor(Math.random() * tracks.length); while (n === idx);
+    let n = nextShuffle;
+    nextShuffle = -1;
+    while (n < 0 || n >= tracks.length || n === idx) n = Math.floor(Math.random() * tracks.length);
     return playIdx(n);
   }
   const n = idx + d;
@@ -587,8 +618,10 @@ async function refreshSrc(pos) {
   const p = activeTrack || cur().path_lower, s = playSession;
   if (!p || retried) return false;
   retried = true; delete linkCache[p];
+  A.removeAttribute('src');
+  if (blobs[p]) { URL.revokeObjectURL(blobs[p]); delete blobs[p]; }
   try {
-    const l = await getLink(p, true);
+    const l = await getBlob(p);
     if (s !== playSession) return true;
     A.src = l;
     if (pos) A.currentTime = pos;
@@ -657,6 +690,18 @@ $('#seek').oninput = e => {
   updateSeekFill();
 };
 
+// Keep the screen awake in TV Mode so screen mirroring doesn't go dark
+let lock = null;
+async function keepAwake() {
+  const on = document.body.classList.contains('tv-mode');
+  try {
+    if (on && (!lock || lock.released) && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen');
+    else if (!on && lock) { await lock.release(); lock = null; }
+  } catch {}
+}
+$('#tv-mode').addEventListener('click', keepAwake);
+document.addEventListener('visibilitychange', keepAwake);
+
 // ---------- audio events ----------
 A.addEventListener('playing', bindMedia);
 A.addEventListener('waiting', () => { if (!A.paused && !A.ended && activeTrack) say('Buffering…'); });
@@ -664,7 +709,7 @@ A.addEventListener('suspend', () => { if (!A.paused && !A.ended && activeTrack &
 A.addEventListener('stalled', () => {
   if (!A.paused && !A.ended && activeTrack && A.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) refreshSrc(A.currentTime || 0);
 });
-A.onplay = () => { unlocked = true; startSpin(); setPP(true); bindMedia(); };
+A.onplay = () => { if (!hasSrc()) return; unlocked = true; startSpin(); setPP(true); bindMedia(); };
 A.onpause = () => { stopSpin(); setPP(false); };
 A.ontimeupdate = () => {
   if (!hasSrc()) return;
@@ -672,7 +717,7 @@ A.ontimeupdate = () => {
   if (isFinite(A.duration)) { $('#seek').value = A.currentTime / A.duration * 1000; updateSeekFill(); }
 };
 // playIdx() uses a cached link synchronously, so track changes stay inside this event
-A.onended = () => repeat === 'one' && tracks[idx] ? playIdx(idx) : step(1);
+A.onended = () => hasSrc() && (repeat === 'one' && tracks[idx] ? playIdx(idx) : step(1));
 A.onerror = async () => {
   if (!hasSrc()) return;
   const code = A.error ? A.error.code : 0;
@@ -680,6 +725,13 @@ A.onerror = async () => {
   stopSpin();
   say(code ? `Playback error (${code})` : 'Cannot play this file');
 };
+
+// iOS only allows play() after a tap; unlock on the first one, before any download
+document.addEventListener('click', () => {
+  if (unlocked || A.getAttribute('src')) return;
+  A.src = SILENT;
+  A.play().then(() => { unlocked = true; }).catch(() => {});
+}, true);
 
 // ---------- init & OAuth code exchange ----------
 bindMedia();
