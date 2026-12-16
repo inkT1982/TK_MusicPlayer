@@ -1,26 +1,56 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AirPlay test</title>
-<style>:root{color-scheme:light dark}body{font:16px system-ui;padding:16px}audio,input{width:100%;margin:8px 0}pre{font-size:12px;white-space:pre-wrap}</style>
-<h3>AirPlay test 2</h3>
-<p>Choose a song from Files, press play, wait 15 seconds, then screenshot this page.</p>
+<title>AirPlay test 3</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;padding:16px}input,button,video{width:100%;margin:6px 0}button{padding:14px;font-size:16px}video{height:60px}</style>
+<h3>AirPlay test 3</h3>
+<p>Select the JBL, choose a song, then try A, B and C. Note which plays for more than 10 seconds.</p>
 <input type="file" id="f" accept="audio/*">
-<audio id="a" controls playsinline></audio>
-<pre id="log"></pre>
+<button id="a">A: Video player</button>
+<button id="b">B: Web Audio</button>
+<button id="c">C: Web Audio as a live stream</button>
+<button id="s">Stop</button>
+<video id="v" playsinline></video>
+<audio id="m" playsinline></audio>
+<p id="msg"></p>
 <script>
-const a = document.getElementById('a'), out = document.getElementById('log');
-let t0 = Date.now(), n = 0;
-const log = m => out.textContent += ((Date.now() - t0) / 1000).toFixed(1) + 's  ' + m + '  [time ' + a.currentTime.toFixed(1) + ' / ' + (a.duration || 0).toFixed(1) + ', ready ' + a.readyState + ']\n';
-document.getElementById('f').onchange = e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  a.src = URL.createObjectURL(file); out.textContent = ''; t0 = Date.now(); n = 0;
-  log(file.name + ' (' + file.type + ')');
-};
-['play','playing','pause','waiting','stalled','suspend','error','ended','emptied'].forEach(k => a.addEventListener(k, () => log(k)));
-setInterval(() => { if (!a.paused && n++ < 15) log('tick'); }, 1000);
+const $ = id => document.getElementById(id), v = $('v'), m = $('m');
+let file, url, ctx, node, run = 0;
+const say = t => $('msg').textContent = t;
 if (navigator.audioSession) navigator.audioSession.type = 'playback';
-log('audio session: ' + (navigator.audioSession ? navigator.audioSession.type : 'not supported'));
-log(navigator.userAgent);
+function stop() {
+  run++;
+  v.pause(); m.pause(); m.srcObject = null;
+  if (node) { try { node.stop(); } catch {} node.disconnect(); node = null; }
+}
+$('f').onchange = e => {
+  stop(); file = e.target.files[0];
+  if (url) URL.revokeObjectURL(url);
+  url = file ? URL.createObjectURL(file) : '';
+  if (url) v.src = url;
+};
+$('s').onclick = () => { stop(); say('Stopped'); };
+$('a').onclick = () => {
+  if (!file) return say('Choose a song first');
+  stop(); v.currentTime = 0;
+  v.play().then(() => say('Playing A'), e => say('A failed: ' + e.message));
+};
+async function webAudio(stream, name) {
+  if (!file) return say('Choose a song first');
+  stop();
+  const mine = run;
+  try {
+    ctx = ctx || new AudioContext();
+    ctx.resume();
+    const out = stream ? ctx.createMediaStreamDestination() : ctx.destination;
+    if (stream) { m.srcObject = out.stream; m.play().catch(e => say(name + ' failed: ' + e.message)); }
+    say('Loading ' + name + '…');
+    const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    if (mine !== run) return;
+    node = ctx.createBufferSource(); node.buffer = buf; node.connect(out); node.start();
+    say('Playing ' + name);
+  } catch (e) { say(name + ' failed: ' + e.message); }
+}
+$('b').onclick = () => webAudio(false, 'B');
+$('c').onclick = () => webAudio(true, 'C');
 </script>
