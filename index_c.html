@@ -63,10 +63,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 /* Transport */
 .btns{display:grid;grid-template-columns:1fr 1.35fr 1fr 1fr;gap:10px;margin-bottom:var(--space)}
 .btn{height:48px;border-radius:12px;border:1px solid #38383e;background:linear-gradient(180deg,#36363b 0%,#26262a 100%);box-shadow:0 4px 0 #0d0d0f,0 8px 14px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14);display:grid;place-items:center;color:var(--text-main);cursor:pointer;padding:0;transition:transform .08s ease,box-shadow .08s ease,background .15s ease}
-.btn:hover{background:linear-gradient(180deg,#404046 0%,#2c2c30 100%)}
+@media (hover:hover){.btn:hover{background:linear-gradient(180deg,#404046 0%,#2c2c30 100%)}}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0d0d0f,0 3px 6px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.1)}
 .btn.big{background:linear-gradient(180deg,#ff703d 0%,var(--orange) 100%);border-color:#ff8c61;color:#fff;box-shadow:0 4px 0 #8a2603,0 8px 16px rgba(255,90,31,.28),inset 0 1px 0 rgba(255,255,255,.35)}
-.btn.big:hover{background:linear-gradient(180deg,#ff7d4f 0%,#ff6229 100%)}
+@media (hover:hover){.btn.big:hover{background:linear-gradient(180deg,#ff7d4f 0%,#ff6229 100%)}}
 .btn.big:active{box-shadow:0 1px 0 #8a2603,0 3px 8px rgba(255,90,31,.25),inset 0 1px 0 rgba(255,255,255,.25)}
 .btn svg{width:20px;height:20px;fill:currentColor}
 button:focus-visible,.row:focus-visible,input:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
@@ -77,7 +77,7 @@ button:focus-visible,.row:focus-visible,input:focus-visible{outline:2px solid va
 .tools svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #eject svg{fill:currentColor;stroke:none}
 .mini{font:inherit;font-size:12px;font-weight:600;letter-spacing:.03em;border:1px solid #323236;background:#1d1d20;border-radius:999px;padding:7px 12px;cursor:pointer;color:var(--text-muted);display:inline-flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;transition:all .15s ease}
-.mini:hover{color:var(--text-main);border-color:#46464c;background:#242428}
+@media (hover:hover){.mini:hover{color:var(--text-main);border-color:#46464c;background:#242428}}
 .mini[aria-pressed=true],.mini[aria-expanded=true]{color:var(--text-main);border-color:rgba(255,90,31,.5);background:rgba(255,90,31,.1)}
 .mini[aria-pressed=true] svg{color:var(--orange)}
 
@@ -87,7 +87,7 @@ button:focus-visible,.row:focus-visible,input:focus-visible{outline:2px solid va
 .lib h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;margin:0 0 12px;font-weight:700;color:var(--text-muted)}
 .copyright-footer{text-align:center;font-size:10px;font-weight:500;letter-spacing:.06em;color:var(--text-muted);margin-top:16px;padding-top:10px;border-top:1px solid rgba(255,255,255,.04);opacity:.7;text-transform:uppercase}
 .row{padding:10px 12px;border-radius:10px;margin-bottom:4px;cursor:pointer;display:flex;gap:10px;align-items:center;transition:background .15s ease,color .15s ease}
-.row:hover{background:#1f1f23}
+@media (hover:hover){.row:hover{background:#1f1f23}}
 .row.cur{background:rgba(255,90,31,.14);border:1px solid rgba(255,90,31,.35);font-weight:600;color:#fff}
 .row.cur i{color:var(--orange)}
 .row i{font:normal 12px ui-monospace,"SF Mono",Menlo,monospace;color:var(--text-muted);width:1.5em;flex:none;text-align:center}
@@ -606,7 +606,7 @@ function drawLib() {
         else if (animating) pending = req;
         else playIdx(n);
       });
-      if (albumPath === cf.path && idx === n) r.classList.add('cur');
+      r.dataset.n = n;
       lib.append(r);
     }
   });
@@ -617,9 +617,17 @@ function drawLib() {
   so.className = 'mini'; so.style.marginTop = '12px'; so.textContent = 'Sign out';
   so.onclick = () => { clearDisc(); S = null; save(null); draw(); showLogin(); };
   lib.append(so);
+  markTrack();
+}
+
+// Highlight the playing track in the list without rebuilding it
+function markTrack() {
+  const here = albumPath === folder().path;
+  document.querySelectorAll('#lib .row[data-n]').forEach(e => e.classList.toggle('cur', here && +e.dataset.n === idx));
 }
 
 function draw() {
+  markTrack();
   const d = $('#disc'), art = $('#disc-art');
   d.classList.toggle('empty', !tracks.length && !coverUrl);
   d.classList.toggle('mini-cd', isMini(tracks));
