@@ -161,21 +161,18 @@ body.tv-mode .well{margin-bottom:0!important}
   <section class="lib" id="lib"></section>
   <div class="copyright-footer">&copy; TK-100 Digital Audio. All rights reserved.</div>
 </main>
-<audio id="a" preload="auto" playsinline></audio>
 
 <script>
-// Sound goes through Web Audio into a live stream, because a plain file in <audio> falls silent over AirPlay.
+// Sound goes straight out through Web Audio, because a plain file in <audio> falls silent over AirPlay.
 // The deck mimics the parts of <audio> that the player uses.
-function makeDeck(el) {
+function makeDeck() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
   const d = new EventTarget(), cache = new Map();
-  let ctx, out, node = null, buf = null, src = '', offset = 0, startAt = 0, on = false, done = false, gen = 0;
+  let ctx, node = null, buf = null, src = '', offset = 0, startAt = 0, on = false, done = false, gen = 0;
   const emit = t => { if (d['on' + t]) d['on' + t](); d.dispatchEvent(new Event(t)); };
   const init = () => {
     if (ctx) return;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    out = ctx.createMediaStreamDestination();
-    el.srcObject = out.stream;
     ctx.onstatechange = () => { if (on && ctx.state !== 'running') d.pause(); };
   };
   const pos = () => buf ? Math.min(buf.duration, node ? offset + ctx.currentTime - startAt : offset) : offset;
@@ -187,7 +184,7 @@ function makeDeck(el) {
     offset = pos(); node.onended = null; node.stop(); node.disconnect(); node = null;
   };
   const start = () => {
-    node = ctx.createBufferSource(); node.buffer = buf; node.connect(out);
+    node = ctx.createBufferSource(); node.buffer = buf; node.connect(ctx.destination);
     node.onended = () => { node = null; offset = buf.duration; on = false; done = true; emit('ended'); };
     startAt = ctx.currentTime; node.start(0, offset); report();
   };
@@ -204,11 +201,11 @@ function makeDeck(el) {
   d.play = async () => {
     if (!src) throw new Error('No disc');
     init();
-    const g = gen, running = el.play(), resumed = ctx.resume(), silent = src.startsWith('data:');
+    const g = gen, resumed = ctx.resume(), silent = src.startsWith('data:');
     const was = on;
     if (!silent) { if (done) offset = 0; done = false; on = true; if (!was) emit('play'); }
     try {
-      await Promise.all([running, resumed]);
+      await resumed;
       if (silent) return;
       const b = await d.load(src);
       if (g !== gen || !on) return;
@@ -220,7 +217,7 @@ function makeDeck(el) {
       throw e;
     }
   };
-  d.pause = () => { const was = on; on = false; kill(); el.pause(); if (was) emit('pause'); };
+  d.pause = () => { const was = on; on = false; kill(); if (was) emit('pause'); };
   const unload = () => { gen++; kill(); on = false; done = false; buf = null; offset = 0; src = ''; };
   d.removeAttribute = unload;
   d.getAttribute = () => src || null;
@@ -239,14 +236,12 @@ function makeDeck(el) {
       }
     }
   });
-  // Calls, Siri and Control Center pause the element itself
-  el.addEventListener('pause', () => { if (on && el.paused) d.pause(); });
   setInterval(() => { if (node) emit('timeupdate'); }, 250);
   return d;
 }
 
 const CLIENT_ID = 'dtcnff0rr7py9qc', REDIRECT = location.origin + location.pathname;
-const $ = s => document.querySelector(s), A = makeDeck($('#a')), MS = 'mediaSession' in navigator;
+const $ = s => document.querySelector(s), A = makeDeck(), MS = 'mediaSession' in navigator;
 const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 const IC = { play: '<path d="M7 4v16l13-8z"/>', pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' };
 const RING = $('#rep-icon').innerHTML;
@@ -767,22 +762,17 @@ $('#eject').onclick = async () => {
   openFolder('');
 };
 
+let dragging = false;
 $('#seek').oninput = e => {
-  if (isFinite(A.duration)) A.currentTime = e.target.value / 1000 * A.duration;
+  dragging = true;
+  if (isFinite(A.duration)) setTime(fmt(e.target.value / 1000 * A.duration));
   updateSeekFill();
 };
-
-// Keep the screen awake in TV Mode so screen mirroring doesn't go dark
-let lock = null;
-async function keepAwake() {
-  const on = document.body.classList.contains('tv-mode');
-  try {
-    if (on && (!lock || lock.released) && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen');
-    else if (!on && lock) { await lock.release(); lock = null; }
-  } catch {}
-}
-$('#tv-mode').addEventListener('click', keepAwake);
-document.addEventListener('visibilitychange', keepAwake);
+$('#seek').onchange = e => {
+  dragging = false;
+  if (isFinite(A.duration)) A.currentTime = e.target.value / 1000 * A.duration;
+};
+$('#seek').addEventListener('pointercancel', () => { dragging = false; });
 
 // ---------- audio events ----------
 A.addEventListener('playing', bindMedia);
@@ -794,7 +784,7 @@ A.addEventListener('stalled', () => {
 A.onplay = () => { if (!hasSrc()) return; unlocked = true; startSpin(); setPP(true); bindMedia(); };
 A.onpause = () => { stopSpin(); setPP(false); };
 A.ontimeupdate = () => {
-  if (!hasSrc()) return;
+  if (!hasSrc() || dragging) return;
   setTime(fmt(A.currentTime));
   if (isFinite(A.duration)) { $('#seek').value = A.currentTime / A.duration * 1000; updateSeekFill(); }
 };
