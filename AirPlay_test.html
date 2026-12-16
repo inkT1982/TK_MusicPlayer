@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirPlay test</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;padding:16px}audio,input{width:100%;margin:8px 0}pre{font-size:12px;white-space:pre-wrap}</style>
+<h3>AirPlay test</h3>
+<p>Choose a song from Files, press play, wait 15 seconds, then screenshot this page.</p>
+<input type="file" id="f" accept="audio/*">
+<audio id="a" controls playsinline></audio>
+<pre id="log"></pre>
+<script>
+const a = document.getElementById('a'), out = document.getElementById('log');
+let t0 = Date.now(), n = 0;
+const log = m => out.textContent += ((Date.now() - t0) / 1000).toFixed(1) + 's  ' + m + '  [time ' + a.currentTime.toFixed(1) + ' / ' + (a.duration || 0).toFixed(1) + ', ready ' + a.readyState + ']\n';
+document.getElementById('f').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  a.src = URL.createObjectURL(file); out.textContent = ''; t0 = Date.now(); n = 0;
+  log(file.name + ' (' + file.type + ')');
+};
+['play','playing','pause','waiting','stalled','suspend','error','ended','emptied'].forEach(k => a.addEventListener(k, () => log(k)));
+setInterval(() => { if (!a.paused && n++ < 15) log('tick'); }, 1000);
+log(navigator.userAgent);
+</script>
