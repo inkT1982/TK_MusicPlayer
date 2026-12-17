@@ -42,10 +42,18 @@ body{margin:0;min-height:100dvh;width:100%;background:radial-gradient(circle at 
 .lab{z-index:3;inset:32%;background:radial-gradient(circle at 30% 30%,#27272b,#141416);display:grid;place-items:center;text-align:center;padding:12%;font-size:10px;font-weight:600;letter-spacing:.03em;line-height:1.2;overflow:hidden;word-break:break-word;box-shadow:0 0 0 2px rgba(255,255,255,.14),inset 0 1px 3px rgba(0,0,0,.8)}
 .disc.has-art .lab{background:rgba(20,20,22,.55)}
 .disc.empty .lab{background:radial-gradient(circle at 30% 30%,#1a1a1d,#0d0d0f);color:var(--text-muted);box-shadow:0 0 0 2px rgba(255,255,255,.06),inset 0 2px 4px rgba(0,0,0,.9)}
-.hub{z-index:4;inset:40%;border:1px solid rgba(255,255,255,.35);box-shadow:inset 0 0 0 5px rgba(220,228,240,.22),0 0 0 1px rgba(0,0,0,.5)}
+.hub{z-index:4;inset:43%;background:radial-gradient(circle at 35% 35%,#3a3a40,#0d0d0f);box-shadow:0 0 0 3px #1c1c1f,0 0 0 4px rgba(255,255,255,.15),0 3px 6px rgba(0,0,0,.9)}
+.hub::after{content:"";position:absolute;inset:34%;border-radius:50%;background:#050506}
+.disc:not(.empty) .hub{display:none}
+/* the spindle belongs to the tray: it stays put while discs load and eject */
+.tray-ring{position:absolute;top:50%;left:50%;width:calc(36% - 8.6px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 30% 30%,#1a1a1d,#0d0d0f);box-shadow:0 0 0 2px rgba(255,255,255,.06),inset 0 2px 4px rgba(0,0,0,.9)}
+.spindle{position:absolute;top:50%;left:50%;width:calc(14% - 3.4px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 35%,#3a3a40,#0d0d0f);box-shadow:0 0 0 3px #1c1c1f,0 0 0 4px rgba(255,255,255,.15),0 3px 6px rgba(0,0,0,.9)}
+.spindle::after{content:"";position:absolute;inset:34%;border-radius:50%;background:#050506}
+/* an 8cm single has the same size hole as a full disc */
+.disc.mini-cd:not(.empty){-webkit-mask-image:radial-gradient(circle closest-side,transparent calc(26.9% + 4px),#000 calc(26.9% + 5px));mask-image:radial-gradient(circle closest-side,transparent calc(26.9% + 4px),#000 calc(26.9% + 5px))}
 /* a real see-through spindle hole; no centre label on a loaded disc */
 .disc:not(.empty) .lab{display:none}
-.disc:not(.empty){-webkit-mask-image:radial-gradient(circle closest-side,transparent 15%,#000 15.6%);mask-image:radial-gradient(circle closest-side,transparent 15%,#000 15.6%)}
+.disc:not(.empty){-webkit-mask-image:radial-gradient(circle closest-side,transparent calc(14% + 4px),#000 calc(14% + 5px));mask-image:radial-gradient(circle closest-side,transparent calc(14% + 4px),#000 calc(14% + 5px))}
 
 /* OLED display */
 .lcd{background:var(--oled-bg);color:var(--oled-amber);border-radius:14px;padding:12px var(--space);font-family:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;border:1px solid #29292e;box-shadow:inset 0 4px 14px rgba(0,0,0,.95),0 1px 0 rgba(255,255,255,.06);margin-bottom:var(--space)}
@@ -135,6 +143,8 @@ body.tv-mode .well{margin-bottom:0!important}
     </div>
   </div>
   <div class="well">
+    <div class="tray-ring" aria-hidden="true"></div>
+    <div class="spindle" aria-hidden="true"></div>
     <div class="disc empty" id="disc">
       <div class="disc-rotor" id="disc-rotor">
         <img class="cover-art" id="disc-art" alt="Album Cover">
