@@ -665,6 +665,18 @@ $('#seek').oninput = e => {
   updateSeekFill();
 };
 
+// Keep the screen awake in TV Mode so screen mirroring doesn't go dark
+let lock = null;
+async function keepAwake() {
+  const on = document.body.classList.contains('tv-mode');
+  try {
+    if (on && (!lock || lock.released) && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen');
+    else if (!on && lock) { await lock.release(); lock = null; }
+  } catch {}
+}
+$('#tv-mode').addEventListener('click', keepAwake);
+document.addEventListener('visibilitychange', keepAwake);
+
 // ---------- audio events ----------
 A.addEventListener('playing', bindMedia);
 A.addEventListener('waiting', () => { if (!A.paused && !A.ended && activeTrack) say('Buffering…'); });
